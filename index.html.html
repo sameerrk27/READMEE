@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Sameer Khan — Knowledge Graph</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root{
+    --bg-0:#0b0b0b;
+    --dot:#c9c9c9;
+    --dot-dim:#5a5a5a;
+    --line:#8a8a8a;
+    --text:#eaeaea;
+    --muted:#7a7a7a;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; height:100%;
+    background: var(--bg-0);
+    font-family: 'Segoe UI', Arial, sans-serif;
+    color:var(--text);
+    overflow:hidden;
+  }
+  #topbar{
+    position:fixed; top:0; left:0; right:0;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 28px;
+    z-index:10;
+    pointer-events:none;
+  }
+  #topbar h1{
+    font-size:16px; margin:0; font-weight:600; letter-spacing:0.3px;
+    color:var(--text); opacity:0.9;
+  }
+  #topbar span{
+    font-size:11.5px; color:var(--muted);
+  }
+  #topbar a{
+    pointer-events:auto;
+    color:var(--muted);
+    text-decoration:none;
+    font-size:12.5px;
+    border:1px solid rgba(255,255,255,0.15);
+    padding:6px 14px;
+    border-radius:20px;
+    transition:all .2s ease;
+  }
+  #topbar a:hover{ background:rgba(255,255,255,0.06); color:var(--text); border-color:rgba(255,255,255,0.35); }
+
+  svg{ display:block; width:100vw; height:100vh; cursor:grab; }
+  svg:active{ cursor:grabbing; }
+
+  .link{
+    stroke:var(--line);
+    stroke-opacity:0.15;
+    transition: stroke-opacity .2s ease, stroke-width .2s ease;
+  }
+  .link.dim{ stroke-opacity:0.03; }
+  .link.lit{ stroke-opacity:0.65; stroke-width:1.3px; }
+
+  .node circle{
+    fill:var(--dot);
+    transition: opacity .2s ease, fill .2s ease;
+    cursor:pointer;
+  }
+  .node.dim circle{ opacity:0.15; }
+
+  .node text{
+    fill:var(--text);
+    font-weight:500;
+    pointer-events:none;
+    opacity:0;
+    transition:opacity .15s ease;
+  }
+  .node.active text{ opacity:1; }
+  .node.dim text{ opacity:0 !important; }
+
+  #tooltip{
+    position:fixed;
+    pointer-events:none;
+    background:rgba(10,10,10,0.95);
+    border:1px solid rgba(255,255,255,0.15);
+    color:var(--text);
+    padding:7px 11px;
+    border-radius:7px;
+    font-size:12px;
+    max-width:230px;
+    opacity:0;
+    transition:opacity .12s ease;
+    z-index:20;
+  }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <div>
+    <h1>Sameer's Knowledge Graph</h1>
+    <span>drag · scroll to zoom · hover to explore</span>
+  </div>
+  <a href="index.html">← Back to Portfolio</a>
+</div>
+
+<div id="tooltip"></div>
+<svg></svg>
+
+<script>
+// ---------- DATA ----------
+// group: core | hub | leaf  (kept only to help with initial layout / not used for color anymore)
+const rawNodes = [
+  { id: "Data Analyst", group: "core" },
+
+  // Education
+  { id: "Education", group: "hub" },
+  { id: "VPASC College", group: "leaf", desc: "Bachelor's — BCA Science, Vidya Pratishthan's Arts, Science & Commerce College, Baramati." },
+  { id: "IIT Roorkee Indore", group: "leaf", desc: "Upskilling program — AI & Data Science." },
+
+  // Programming (certifications / languages learned through education)
+  { id: "Programming", group: "hub", desc: "Core languages & concepts studied." },
+  { id: "Deep Learning", group: "leaf", desc: "Neural network-based modelling." },
+  { id: "Generative AI", group: "leaf", desc: "Microsoft certification — Generative AI." },
+  { id: "Agentic AI", group: "leaf", desc: "Kaggle × Google 5-Day AI Agents Intensive Course." },
+
+  // Data Analysis
+  { id: "Data Analysis", group: "hub" },
+  { id: "Pandas", group: "leaf", desc: "Data wrangling & transformation library." },
+  { id: "NumPy", group: "leaf", desc: "Numerical computing foundation." },
+  { id: "Data Cleaning & EDA", group: "leaf", desc: "Exploring & cleaning raw datasets." },
+  { id: "Pivot Tables & KPI Analysis", group: "leaf", desc: "Summarizing data into business KPIs." },
+
+  // Core languages / tools (shared across sections)
+  { id: "Python", group: "leaf", desc: "Core language for analysis & scripting." },
+  { id: "SQL", group: "leaf", desc: "Querying and managing relational data." },
+  { id: "DAX", group: "leaf", desc: "Formula language for Power BI measures." },
+  { id: "Power Query", group: "leaf", desc: "ETL tool for shaping data in Power BI/Excel." },
+
+  // Visualization & BI
+  { id: "Visualization & BI", group: "hub" },
+  { id: "Power BI", group: "leaf", desc: "Interactive dashboards & reporting." },
+  { id: "Tableau", group: "leaf", desc: "Visual analytics platform." },
+  { id: "Excel", group: "leaf", desc: "Spreadsheets, VLOOKUP, dashboards." },
+
+  // Machine Learning
+  { id: "Machine Learning", group: "hub" },
+  { id: "Regression", group: "leaf", desc: "Predicting continuous outcomes." },
+  { id: "Classification", group: "leaf", desc: "Predicting categorical outcomes." },
+  { id: "Scikit-learn", group: "leaf", desc: "Python ML library for models & pipelines." },
+
+  // Python ML Projects
+  { id: "Python ML Projects", group: "hub", desc: "Machine learning projects built in Python." },
+  { id: "Covid-19 Analysis", group: "leaf" },
+  { id: "Customer Churn Prediction", group: "leaf" },
+  { id: "Netflix Data Analysis", group: "leaf" },
+  { id: "Flight Booking Prediction", group: "leaf" },
+  { id: "Wind Energy Efficiency", group: "leaf" },
+  { id: "Revenue Prediction Project", group: "leaf" },
+  { id: "Shopify Sales Analysis", group: "leaf" },
+  { id: "Credit Score Classification", group: "leaf" },
+  { id: "Census Income Prediction", group: "leaf" },
+  { id: "Stock Market Prediction", group: "leaf" },
+  { id: "Web Scraping using Python", group: "leaf" },
+
+  // Experience
+  { id: "Experience", group: "hub", desc: "Internships & applied experience." },
+  { id: "Future Interns Internship", group: "leaf", desc: "Internship program — Future Interns." },
+  { id: "Tata iQ Virtual Internship", group: "leaf", desc: "Forage virtual internship — Data Visualisation, Geldium EDA project." }
+];
+
+const rawLinks = [
+  // core -> top-level hubs
+  { source: "Data Analyst", target: "Education" },
+  { source: "Data Analyst", target: "Experience" },
+  { source: "Data Analyst", target: "Data Analysis" },
+  { source: "Data Analyst", target: "Visualization & BI" },
+  { source: "Data Analyst", target: "Machine Learning" },
+  { source: "Data Analyst", target: "Python ML Projects" },
+
+  // Education
+  { source: "Education", target: "VPASC College" },
+  { source: "Education", target: "IIT Roorkee Indore" },
+  { source: "Education", target: "Programming" },
+
+  // Programming (certifications) -- links to shared skill nodes + new ones
+  { source: "Programming", target: "SQL" },
+  { source: "Programming", target: "Python" },
+  { source: "Programming", target: "Machine Learning" },
+  { source: "Programming", target: "Deep Learning" },
+  { source: "Programming", target: "Power BI" },
+  { source: "Programming", target: "Generative AI" },
+  { source: "Programming", target: "Agentic AI" },
+  { source: "Deep Learning", target: "Machine Learning" },
+
+  // Data Analysis
+  { source: "Data Analysis", target: "Pandas" },
+  { source: "Data Analysis", target: "NumPy" },
+  { source: "Data Analysis", target: "Data Cleaning & EDA" },
+  { source: "Data Analysis", target: "Pivot Tables & KPI Analysis" },
+  { source: "Data Analysis", target: "Python" },
+
+  { source: "Python", target: "Pandas" },
+  { source: "Python", target: "NumPy" },
+  { source: "Python", target: "Scikit-learn" },
+  { source: "SQL", target: "Power Query" },
+  { source: "DAX", target: "Power BI" },
+  { source: "Power Query", target: "Power BI" },
+  { source: "Data Cleaning & EDA", target: "Pandas" },
+  { source: "Pivot Tables & KPI Analysis", target: "Excel" },
+
+  // Visualization & BI
+  { source: "Visualization & BI", target: "Power BI" },
+  { source: "Visualization & BI", target: "Tableau" },
+  { source: "Visualization & BI", target: "Excel" },
+  { source: "Visualization & BI", target: "DAX" },
+  { source: "Visualization & BI", target: "Power Query" },
+
+  // Machine Learning
+  { source: "Machine Learning", target: "Regression" },
+  { source: "Machine Learning", target: "Classification" },
+  { source: "Machine Learning", target: "Scikit-learn" },
+  { source: "Scikit-learn", target: "Regression" },
+  { source: "Scikit-learn", target: "Classification" },
+
+  // Experience
+  { source: "Experience", target: "Future Interns Internship" },
+  { source: "Experience", target: "Tata iQ Virtual Internship" },
+  { source: "Tata iQ Virtual Internship", target: "Data Cleaning & EDA" },
+  { source: "Tata iQ Virtual Internship", target: "Power BI" },
+  { source: "Future Interns Internship", target: "Python" },
+
+  // Python ML Projects hub -> each project
+  { source: "Python ML Projects", target: "Covid-19 Analysis" },
+  { source: "Python ML Projects", target: "Customer Churn Prediction" },
+  { source: "Python ML Projects", target: "Netflix Data Analysis" },
+  { source: "Python ML Projects", target: "Flight Booking Prediction" },
+  { source: "Python ML Projects", target: "Wind Energy Efficiency" },
+  { source: "Python ML Projects", target: "Revenue Prediction Project" },
+  { source: "Python ML Projects", target: "Shopify Sales Analysis" },
+  { source: "Python ML Projects", target: "Credit Score Classification" },
+  { source: "Python ML Projects", target: "Census Income Prediction" },
+  { source: "Python ML Projects", target: "Stock Market Prediction" },
+  { source: "Python ML Projects", target: "Web Scraping using Python" },
+
+  // Each project -> every language/tool it actually used
+  { source: "Covid-19 Analysis", target: "Python" },
+  { source: "Covid-19 Analysis", target: "SQL" },
+  { source: "Covid-19 Analysis", target: "Power BI" },
+  { source: "Covid-19 Analysis", target: "Data Cleaning & EDA" },
+
+  { source: "Customer Churn Prediction", target: "Python" },
+  { source: "Customer Churn Prediction", target: "SQL" },
+  { source: "Customer Churn Prediction", target: "Power BI" },
+  { source: "Customer Churn Prediction", target: "Classification" },
+
+  { source: "Netflix Data Analysis", target: "Python" },
+  { source: "Netflix Data Analysis", target: "Power BI" },
+  { source: "Netflix Data Analysis", target: "Data Cleaning & EDA" },
+
+  { source: "Flight Booking Prediction", target: "Python" },
+  { source: "Flight Booking Prediction", target: "Regression" },
+
+  { source: "Wind Energy Efficiency", target: "Python" },
+  { source: "Wind Energy Efficiency", target: "Regression" },
+  { source: "Wind Energy Efficiency", target: "Deep Learning" },
+
+  { source: "Revenue Prediction Project", target: "Python" },
+  { source: "Revenue Prediction Project", target: "SQL" },
+  { source: "Revenue Prediction Project", target: "Power BI" },
+  { source: "Revenue Prediction Project", target: "Regression" },
+
+  { source: "Shopify Sales Analysis", target: "SQL" },
+  { source: "Shopify Sales Analysis", target: "Power BI" },
+  { source: "Shopify Sales Analysis", target: "Python" },
+
+  { source: "Credit Score Classification", target: "Python" },
+  { source: "Credit Score Classification", target: "Classification" },
+
+  { source: "Census Income Prediction", target: "Python" },
+  { source: "Census Income Prediction", target: "Classification" },
+
+  { source: "Stock Market Prediction", target: "Python" },
+  { source: "Stock Market Prediction", target: "Regression" },
+  { source: "Stock Market Prediction", target: "Deep Learning" },
+
+  { source: "Web Scraping using Python", target: "Python" }
+];
+
+// ---------- DEGREE-BASED SIZING ----------
+const degree = {};
+rawNodes.forEach(n => degree[n.id] = 0);
+rawLinks.forEach(l => {
+  degree[l.source] = (degree[l.source] || 0) + 1;
+  degree[l.target] = (degree[l.target] || 0) + 1;
+});
+
+const maxDeg = Math.max(...Object.values(degree));
+const rScale = d3.scaleSqrt().domain([1, maxDeg]).range([2.5, 13]);
+
+const data = {
+  nodes: rawNodes.map(n => ({ ...n, r: rScale(Math.max(degree[n.id], 1)) })),
+  links: rawLinks
+};
+
+// ---------- RENDER ----------
+const width = window.innerWidth;
+const height = window.innerHeight;
+
+const svg = d3.select("svg");
+const container = svg.append("g");
+
+svg.call(d3.zoom()
+  .scaleExtent([0.3, 5])
+  .on("zoom", (event) => {
+    const t = event.transform;
+    container.attr("transform", t);
+    // keep dot + line sizes visually constant while zooming (Quartz-style behavior)
+    nodeGroup.selectAll("circle").attr("r", d => d.r / t.k);
+    linkSel.attr("stroke-width", 1 / t.k);
+  })
+);
+
+const linkSel = container.append("g")
+  .selectAll("line")
+  .data(data.links)
+  .join("line")
+  .attr("class", "link");
+
+const nodeGroup = container.append("g")
+  .selectAll("g")
+  .data(data.nodes)
+  .join("g")
+  .attr("class", "node")
+  .call(drag());
+
+nodeGroup.append("circle")
+  .attr("r", d => d.r)
+  .attr("fill-opacity", d => d.group === "leaf" ? 0.75 : 0.95);
+
+nodeGroup.append("text")
+  .attr("dy", d => -(d.r + 6))
+  .attr("text-anchor", "middle")
+  .style("font-size", d => d.group === "core" ? "13px" : d.group === "hub" ? "11.5px" : "10.5px")
+  .text(d => d.id);
+
+const tooltip = d3.select("#tooltip");
+
+nodeGroup.on("mouseenter", function(event, d) {
+  const connected = new Set([d.id]);
+  data.links.forEach(l => {
+    const s = l.source.id || l.source, t = l.target.id || l.target;
+    if (s === d.id) connected.add(t);
+    if (t === d.id) connected.add(s);
+  });
+
+  nodeGroup.classed("dim", n => !connected.has(n.id));
+  nodeGroup.classed("active", n => connected.has(n.id));
+  linkSel.classed("dim", l => {
+    const s = l.source.id || l.source, t = l.target.id || l.target;
+    return !(connected.has(s) && connected.has(t));
+  }).classed("lit", l => {
+    const s = l.source.id || l.source, t = l.target.id || l.target;
+    return connected.has(s) && connected.has(t);
+  });
+
+  tooltip.style("opacity", 1).html(`<strong>${d.id}</strong>${d.desc ? "<br/>" + d.desc : ""}`);
+})
+.on("mousemove", function(event) {
+  tooltip.style("left", (event.clientX + 16) + "px").style("top", (event.clientY + 12) + "px");
+})
+.on("mouseleave", function() {
+  nodeGroup.classed("dim", false);
+  nodeGroup.classed("active", false);
+  linkSel.classed("dim", false).classed("lit", false);
+  tooltip.style("opacity", 0);
+});
+
+const simulation = d3.forceSimulation(data.nodes)
+  .force("link", d3.forceLink(data.links).id(d => d.id).distance(55).strength(0.5))
+  .force("charge", d3.forceManyBody().strength(-140))
+  .force("center", d3.forceCenter(width / 2, height / 2))
+  .force("collision", d3.forceCollide().radius(d => d.r + 3));
+
+simulation.on("tick", () => {
+  linkSel
+    .attr("x1", d => d.source.x)
+    .attr("y1", d => d.source.y)
+    .attr("x2", d => d.target.x)
+    .attr("y2", d => d.target.y);
+
+  nodeGroup.attr("transform", d => `translate(${d.x},${d.y})`);
+});
+
+function drag() {
+  function dragstarted(event, d) {
+    if (!event.active) simulation.alphaTarget(0.2).restart();
+    d.fx = d.x; d.fy = d.y;
+  }
+  function dragged(event, d) {
+    d.fx = event.x; d.fy = event.y;
+  }
+  function dragended(event, d) {
+    if (!event.active) simulation.alphaTarget(0);
+    d.fx = null; d.fy = null;
+  }
+  return d3.drag()
+    .on("start", dragstarted)
+    .on("drag", dragged)
+    .on("end", dragended);
+}
+
+window.addEventListener("resize", () => {
+  simulation.force("center", d3.forceCenter(window.innerWidth / 2, window.innerHeight / 2));
+  simulation.alpha(0.3).restart();
+});
+</script>
+</body>
+</html>
